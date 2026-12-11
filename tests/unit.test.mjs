@@ -4,6 +4,7 @@ import { TimelineWindow, mediaTime, positionLabel, selectedRange } from '../src/
 import { pcmReadPlan, waveformBins } from '../src/media/waveform.mjs';
 import { parseVTT, serializeVTT } from '../src/transcript/vtt.mjs';
 import { EditLedger } from '../src/transcript/edits.mjs';
+import { mapProgress } from '../src/transcript/versions.mjs';
 import { wavHeader } from '../src/server/pcm.mjs';
 import { readWaveHeader } from '../src/handoff/receive.mjs';
 import { summarizeTrace } from '../src/bench/trace.mjs';
@@ -57,6 +58,58 @@ test('saved text survives a fresh ledger', () => {
   assert.equal(restored.textFor('gate', 'zh'), '北门值守');
   restored.drop('gate', 'zh');
   assert.equal(restored.forCurrent().length, 0);
+});
+
+test('proofreading drafts belong to the revision that saved them', () => {
+  const items = new Map();
+  const storage = {
+    getItem: (key) => items.get(key),
+    setItem: (key, value) => items.set(key, value)
+  };
+  const master = { id: 'north-master', volume: 'north' };
+  const cut = { id: 'north-cut', volume: 'north' };
+  const editor = new EditLedger(storage);
+  editor.connect(master);
+  editor.save('labels', 'zh', '逐张核对标签');
+  assert.equal(editor.textFor('labels', 'zh'), '逐张核对标签');
+
+  editor.connect(cut);
+  assert.equal(editor.textFor('labels', 'zh'), undefined);
+  assert.equal(editor.forCurrent().length, 0);
+  editor.save('labels', 'zh', '逐张点验标签');
+  assert.ok(editor.forCurrent().every((row) => row.source === 'north-cut'));
+
+  editor.connect(master);
+  assert.equal(editor.textFor('labels', 'zh'), '逐张核对标签');
+  assert.deepEqual(editor.forCurrent().map((row) => row.text), ['逐张核对标签']);
+  assert.deepEqual(editor.forCurrent('en'), []);
+});
+
+test('switching revisions maps the playhead by chapter progress', () => {
+  const recording = (id, chapters, duration) => ({ id, duration, chapters });
+  const master = recording('north-master', [
+    { cueId: 'gate', title: '入馆', time: 1.2 },
+    { cueId: 'labels', title: '桌上贴标', time: 31.45 },
+    { cueId: 'close', title: '回存', time: 142.5 }
+  ], 156);
+  const cut = recording('north-cut', [
+    { cueId: 'gate', title: '入馆', time: 3.6 },
+    { cueId: 'labels', title: '桌上贴标', time: 37.2 },
+    { cueId: 'close', title: '回存', time: 151.7 }
+  ], 158);
+  const mapped = mapProgress(master, cut, 34);
+  assert.equal(mapped.state, 'mapped');
+  assert.ok(Math.abs(mapped.time - 39.75) < 1e-9);
+  assert.equal(mapped.chapter.cueId, 'labels');
+
+  const beyond = mapProgress(master, cut, 150);
+  assert.equal(beyond.state, 'clamped');
+  assert.equal(beyond.reason, 'missing-content');
+  assert.equal(beyond.time, 151.7);
+
+  const absent = mapProgress(master, recording('other', [{ cueId: 'gate', title: '入馆', time: 1 }], 20), 34);
+  assert.equal(absent.state, 'unavailable');
+  assert.equal(absent.reason, 'missing-chapter');
 });
 
 test('complete seek and playing events yield timing durations', () => {

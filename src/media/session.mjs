@@ -31,9 +31,9 @@ export class MediaSession extends EventTarget {
     this.dispatchEvent(new CustomEvent(input, { detail }));
   }
 
-  connect(recording, profile, retain = false) {
+  connect(recording, profile, retain = false, migration = null) {
     const previous = this.recording;
-    this.resumeAt = retain ? this.element.currentTime : null;
+    this.resumeAt = migration ? migration.time : (retain ? this.element.currentTime : null);
     this.recording = recording;
     this.profile = profile;
     this.mediaRevision++;
@@ -47,7 +47,8 @@ export class MediaSession extends EventTarget {
       recording: recording.id,
       previous: previous?.id ?? null,
       profile,
-      restore: this.resumeAt
+      restore: this.resumeAt,
+      migration
     });
     this.element.load();
   }

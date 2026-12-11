@@ -1,6 +1,14 @@
 import { byId, button, change, selectOptions, setText } from './elements.mjs';
 import { positionLabel } from '../media/time.mjs';
 
+const migrationCopy = {
+  mapped: (m) => `已接续「${m.chapter.title}」的对应进度（章内 ${m.offset.toFixed(2)} 秒）`,
+  clamped: (m) => `「${m.chapter.title}」在本版没有对应的后续内容，已停在章节入点 ${positionLabel(m.time)}`,
+  unavailable: (m) => m.chapter
+    ? `本版没有「${m.chapter.title}」章节，无法接续进度`
+    : '上一版当前位置不在章节内，未接续进度'
+};
+
 export class SourcePicker {
   constructor(catalog, session, onPick) {
     this.session = session;
@@ -11,6 +19,17 @@ export class SourcePicker {
       onPick(pick, byId('profile').value, pick.volume === session.recording?.volume);
     });
     change('profile', (profile) => onPick(session.recording, profile, true));
+  }
+
+  note(migration, previous, recording) {
+    const output = byId('version-note');
+    if (!migration || !previous || previous.volume !== recording.volume) {
+      output.textContent = '';
+      delete output.dataset.state;
+      return;
+    }
+    output.textContent = migrationCopy[migration.state](migration);
+    output.dataset.state = migration.state;
   }
 
   present(recording) {

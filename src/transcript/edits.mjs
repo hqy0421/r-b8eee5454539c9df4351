@@ -8,7 +8,12 @@ export class EditLedger extends EventTarget {
     try {
       const data = JSON.parse(storage.getItem(key) || '[]');
       for (const row of data) {
-        if (typeof row.text === 'string') this.rows.set(row.key, row);
+        if (typeof row?.text !== 'string') continue;
+        const source = typeof row.source === 'string' ? row.source : null;
+        // Older drafts were keyed by volume, not revision. Keep them reachable
+        // by rebuilding the key from the revision they recorded when saving.
+        const stored = source ? row : { ...row, key: [row.volume, row.track, row.cueId].join('/') };
+        this.rows.set(stored.key, stored);
       }
     } catch {
       this.rows.clear();
@@ -20,7 +25,8 @@ export class EditLedger extends EventTarget {
   }
 
   rowKey(id, track) {
-    return [this.recording.volume, track, id].join('/');
+    // Drafts belong to one revision of the volume, not to the whole volume.
+    return [this.recording.id, track, id].join('/');
   }
 
   textFor(id, track) {
@@ -52,7 +58,8 @@ export class EditLedger extends EventTarget {
     this.dispatchEvent(new Event('change'));
   }
 
-  forCurrent() {
-    return [...this.rows.values()].filter((row) => row.volume === this.recording?.volume);
+  forCurrent(track = null) {
+    return [...this.rows.values()].filter((row) =>
+      row.source === this.recording?.id && (!track || row.track === track));
   }
 }

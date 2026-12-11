@@ -490,6 +490,15 @@ summary {
   color: var(--red);
 }
 
+#version-note {
+  flex-basis: 100%;
+  color: var(--green);
+}
+
+#version-note[data-state="clamped"], #version-note[data-state="unavailable"] {
+  color: var(--rust);
+}
+
 footer {
   margin: 1rem 0 1.5rem;
   text-align: center;

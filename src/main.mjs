@@ -16,6 +16,7 @@ import { ReceiverPanel } from './ui/receiver-panel.mjs';
 import { ReportPanel } from './ui/report-panel.mjs';
 import { RequestPanel } from './ui/request-panel.mjs';
 import { DesktopLayout, SourcePicker } from './ui/workspace.mjs';
+import { mapProgress } from './transcript/versions.mjs';
 import { byId, PaintQueue, setText } from './ui/elements.mjs';
 
 function follow(target, types, listener) {
@@ -88,15 +89,20 @@ export class ArchiveDesk {
 
   useSource(recording, profile, retain) {
     if (!recording) return;
-    const different = this.session.recording !== recording;
+    const previous = this.session.recording;
+    const different = previous !== recording;
+    const migration = different && retain && previous
+      ? mapProgress(previous, recording, this.session.element.currentTime)
+      : null;
     this.wave.clear();
-    this.session.connect(recording, profile, retain);
+    this.session.connect(recording, profile, retain, migration);
     if (different) {
       this.picker.present(recording);
       this.timeline.connect(recording.duration);
       this.text.connect(recording);
       this.transcript.connect(recording);
     }
+    this.picker.note(migration, previous, recording);
     this.handoffPanel.reset(retain);
     this.queue.add('timeline', 'wave', 'caption', 'desk', 'handoff', 'log', 'bench', 'transport');
   }
@@ -112,7 +118,7 @@ export class ArchiveDesk {
       range,
       selectedTrack: this.transcript.loaded,
       cues: this.transcript.all(),
-      edits: this.edits.forCurrent(),
+      edits: this.edits.forCurrent(this.transcript.loaded),
       checkpoints: range ? logs.filter((row) => row.start >= range.start && row.start < range.end) : [],
       alignment: this.transcript.alignment(),
       budget: this.bench.data().budget,
